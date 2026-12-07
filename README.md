@@ -1,57 +1,83 @@
-# Sundarbans RAG ingestion — Gemini Embedding 2 + Neon pgvector
+# Sundarbans House RAG chatbot
 
-This is the embedding ingestion and semantic retrieval stage for the 10 successfully crawled Sundarbans pages (62 prepared chunks).
+Conversational RAG assistant for the IIT Madras BS Sundarbans House website.
 
-## Architecture and deployment constraints
+## Architecture
 
-- **Embeddings:** Google Gemini API, model `gemini-embedding-2`
-- **Vector dimension:** 768 (`output_dimensionality=768`)
-- **Vector store:** Neon PostgreSQL + pgvector (`VECTOR(768)`)
-- **GitHub:** source code only; never store API keys or database credentials
-- **Ollama:** not used in this pipeline
-- **Cost rule:** use free tiers only where available; verify current quotas/pricing and hosting limits before production deployment. Do not assume free tier availability or expose credentials.
+- **Frontend:** React + Vite in `sundarbans-react/`
+- **API:** FastAPI in `backend/`, deployed on Vercel
+- **Embeddings:** Gemini Embedding 2, 768 dimensions
+- **Vector store:** Neon PostgreSQL + pgvector (`sundarbans_chunks`)
+- **Answer generation:** Groq (`openai/gpt-oss-120b` by default)
 
-Gemini Embedding 2 supports configurable output dimensions, including 768. Both ingestion and query embedding use the same model and dimension. For Embedding 2, task intent is included inline in text (document title/text and query prefix), rather than relying on a `task_type` parameter.
+## Backend local setup
 
-## 1. Requirements
-
-- Python 3.10+
-- Google AI Studio Gemini API key
-- Neon PostgreSQL database with permission to enable `vector`
-
-Create a key in Google AI Studio. Keep it private.
-
-## 2. Install
+Use Python 3.12+ and install the API dependencies:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
 ```
 
-Edit `.env` and set `GEMINI_API_KEY` and `DATABASE_URL`. Use the Neon connection string with `sslmode=require`. Never commit `.env`.
+Create a root `.env` file (never commit it) with:
 
-## 3. Ingest chunks
+```env
+GEMINI_API_KEY=your_gemini_key
+GROQ_API_KEY=your_groq_key
+DATABASE_URL=your_neon_connection_string
+GEMINI_EMBED_MODEL=gemini-embedding-2
+EMBEDDING_DIMENSIONS=768
+GROQ_CHAT_MODEL=openai/gpt-oss-120b
+CORS_ORIGINS=http://localhost:5173
+```
+
+Run locally:
 
 ```bash
+uvicorn backend.main:app --reload
+```
+
+API endpoints:
+- `GET /health`
+- `GET /docs`
+- `POST /api/chat`
+
+## Website crawling and ingestion
+
+Crawling and ingestion dependencies are separate from the API runtime so Vercel does not install the crawler stack for each deployment.
+
+```bash
+pip install -r requirements-ingestion.txt
+cp .env.example .env
+python crawler.py
+python extractor.py
 python ingest.py
 ```
 
-The script validates the Gemini key/model/dimension before creating the table. It batches the 62 records, then upserts by `chunk_id`, so reruns update existing records rather than duplicating them.
+The prepared dataset currently covers 10 successfully crawled routes and 62 chunks. `/resources`, `/events`, and `/teams/legacy/2023-24` were not successfully crawled; do not assume those pages are covered.
 
-## 4. Test retrieval
+## Frontend local setup
 
 ```bash
-python search.py "What is Sundarbans House?"
-python search.py "How can I verify a certificate?" --top-k 5
-python search.py "Who are the current office bearers?" --category current_teams
+cd sundarbans-react
+npm install
+cp .env.example .env.local
+npm run dev
 ```
 
-## Notes
+Set `VITE_API_BASE_URL` to the FastAPI base URL. For local development, use `http://127.0.0.1:8000`.
 
-- Ingestion calls the Gemini API and writes vectors to Neon. It does not require Ollama or a local inference server.
-- Search calls Gemini to embed the user's query, then retrieves nearest chunks from Neon.
-- This is semantic retrieval, not yet a complete answer-generating chatbot API. The FastAPI + answer-generation stage comes next.
-- The dataset contains 10 successful routes. `/resources`, `/events`, and `/teams/legacy/2023-24` remain uncrawled; do not assume those pages are covered.
-- Check Google AI Studio's current free-tier eligibility, rate limits, and data-use terms before relying on it for production.
+## Vercel deployment
+
+The repository root is the FastAPI project. Vercel reads `pyproject.toml` (`backend.main:app`) and root `requirements.txt` for the API runtime.
+
+Create a separate Vercel project for the frontend with Root Directory `sundarbans-react`, Framework Preset `Vite`, Build Command `npm run build`, and Output Directory `dist`.
+
+Set backend environment variables in the backend Vercel project: `GEMINI_API_KEY`, `GROQ_API_KEY`, `DATABASE_URL`, `GEMINI_EMBED_MODEL`, `EMBEDDING_DIMENSIONS`, `GROQ_CHAT_MODEL`, and `CORS_ORIGINS`. Set only `VITE_API_BASE_URL` in the frontend project. Never put provider keys or database credentials in frontend variables.
+
+## Security
+
+- Keep `.env` and `.env.*` out of Git.
+- Use `.env.example` only for placeholders.
+- Rotate any credentials that have been exposed.
