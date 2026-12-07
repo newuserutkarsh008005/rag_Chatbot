@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "backend/main.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{sundarbans-react/**,data_crawl4ai/**,*.jsonl,*.md,*.zip,crawler.py,extractor.py,ingest.py,search.py,requirements-ingestion.txt}"
+    }
+  }
+}
