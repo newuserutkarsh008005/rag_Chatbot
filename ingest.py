@@ -12,7 +12,7 @@ from google.genai import types
 
 BASE = Path(__file__).resolve().parent
 load_dotenv(BASE / ".env")
-CHUNKS_FILE = BASE / "chunks.jsonl"
+CHUNKS_FILE = BASE / os.getenv("CHUNKS_FILE", "chunks.jsonl")
 MODEL = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-2")
 DIMENSIONS = int(os.getenv("EMBEDDING_DIMENSIONS", "768"))
 BATCH_SIZE = int(os.getenv("EMBED_BATCH_SIZE", "8"))
